@@ -78,6 +78,7 @@ import tv.cleanyour.feature.manage.ReportScreen
 import tv.cleanyour.feature.manage.SwitchedOffScreen
 import tv.cleanyour.feature.manage.AllAppsScreen
 import tv.cleanyour.feature.manage.StorageScreen
+import tv.cleanyour.feature.manage.FilesScreen
 import tv.cleanyour.feature.manage.VideoBackgroundScreen
 import tv.cleanyour.feature.manage.DevicesScreen
 import tv.cleanyour.feature.manage.TvSettingsScreen
@@ -93,6 +94,7 @@ import tv.cleanyour.feature.manage.HomeExtrasSection
     @Serializable data class SwitchedOff(val tvId: String) : Dest
     @Serializable data class AllApps(val tvId: String) : Dest
     @Serializable data class Storage(val tvId: String) : Dest
+    @Serializable data class Files(val tvId: String) : Dest
     @Serializable data class Video(val tvId: String) : Dest
     @Serializable data class Remote(val tvId: String) : Dest
     @Serializable data class Buttons(val tvId: String) : Dest
@@ -136,6 +138,7 @@ internal fun applyRoute(stack: MutableList<NavKey>, route: String, noTvs: Boolea
         "switchedoff" -> id?.let { Dest.SwitchedOff(it) }
         "allapps" -> id?.let { Dest.AllApps(it) }
         "storage" -> id?.let { Dest.Storage(it) }
+        "files" -> id?.let { Dest.Files(it) }
         "video" -> id?.let { Dest.Video(it) }
         "remote" -> id?.let { Dest.Remote(it) }
         "buttons" -> id?.let { Dest.Buttons(it) }
@@ -364,7 +367,14 @@ fun AppRoot(graph: AppGraph, start: Dest, onExit: () -> Unit) {
                             onApk = { uri -> m.dispatch(tv.cleanyour.core.flows.StorageIntent.ApkPicked(uri.toString())) }
                             // Some file managers label APKs as octet-stream, so any file is offered and the APK is checked.
                             runCatching { pickApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) }
-                        })
+                        },
+                        onOpenFiles = { go("files/${key.tvId}") })
+                }
+                entry<Dest.Files> { key ->
+                    val m = rememberMachine("files:${key.tvId}") { graph.files(it, TvId(key.tvId)) }
+                    val state by m.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(m) { m.effects.collect { onManageEffect(it) } }
+                    FilesScreen(state, m::dispatch, onBack = { go("back") })
                 }
                 entry<Dest.Devices> {
                     val m = rememberMachine("devices") { graph.devices(it) }

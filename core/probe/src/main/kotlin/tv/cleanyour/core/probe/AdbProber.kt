@@ -47,7 +47,7 @@ class AdbProber(
     private val clock: Clock,
     private val signed: Set<PackageName> = SIGNED_PACKAGES,
     private val known: Map<Sha256, Sha256> = emptyMap(),
-) : Prober, LaunchableApps, SavedWifiOwners, InstalledApkReader, AccessibilityRead, RunningApps, StorageRead, VideoBackground, LiveScreen, RemoteInput, SpeedUp, HelperKeep {
+) : Prober, LaunchableApps, SavedWifiOwners, InstalledApkReader, AccessibilityRead, RunningApps, StorageRead, VideoBackground, LiveScreen, RemoteInput, SpeedUp, HelperKeep, TvFiles {
 
     private suspend fun run(
         session: TvSession, line: ShellLine, stage: ProbeStage, cap: Int, timeoutMs: Long = 30_000, retry: RetryClass = RetryClass.IDEMPOTENT_READ,
@@ -348,6 +348,28 @@ class AdbProber(
     override suspend fun removeDownload(session: TvSession, name: String): Boolean {
         if (!ProbeScripts.isSafeDownloadName(name)) return false
         val r = session.exec(ProbeScripts.removeDownload(name), ExecSpec(timeoutMs = 30_000, stdoutCap = 4096, retry = RetryClass.IDEMPOTENT_WRITE))
+        return r.exit == 0
+    }
+
+    // Files on the TV (TvFiles, 1.10.5).
+    override suspend fun breakdown(session: TvSession): StorageBreakdown? {
+        val r = session.exec(TvFilesLines.BREAKDOWN, ExecSpec(timeoutMs = 30_000, stdoutCap = 2 * 1024 * 1024, retry = RetryClass.IDEMPOTENT_READ))
+        return TvFilesLines.parseBreakdown(lines(r.stdout))
+    }
+
+    override suspend fun list(session: TvSession, path: TvPath): List<TvEntry> {
+        val r = session.exec(TvFilesLines.list(path), ExecSpec(timeoutMs = 30_000, stdoutCap = 4 * 1024 * 1024, retry = RetryClass.IDEMPOTENT_READ))
+        return TvFilesLines.parseList(lines(r.stdout))
+    }
+
+    override suspend fun sizes(session: TvSession, path: TvPath): Map<String, Long> {
+        val r = session.exec(TvFilesLines.sizes(path), ExecSpec(timeoutMs = 120_000, stdoutCap = 1024 * 1024, retry = RetryClass.IDEMPOTENT_READ))
+        return TvFilesLines.parseSizes(lines(r.stdout))
+    }
+
+    override suspend fun remove(session: TvSession, path: TvPath): Boolean {
+        if (path.kept) return false
+        val r = session.exec(TvFilesLines.remove(path), ExecSpec(timeoutMs = 120_000, stdoutCap = 4096, retry = RetryClass.NEVER))
         return r.exit == 0
     }
 

@@ -51,6 +51,7 @@ fun StorageScreen(
     onPickFiles: () -> Unit,
     onPickApk: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFiles: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -94,6 +95,11 @@ fun StorageScreen(
             state.reading -> LiveLine(stringResource(R.string.storage_reading_apk))
             state.installing != null -> LiveLine(msg(R.string.storage_installing, "name" to (state.installingName ?: "")))
             else -> SecondaryButton(stringResource(R.string.storage_install_button), onPickApk, Modifier.padding(top = 12.dp), enabled = !state.busy)
+        }
+
+        // 1.10.5: what uses the space, and every folder and file on the TV.
+        ListGroup(Modifier.padding(top = 16.dp)) {
+            ListRow(stringResource(R.string.files_open), subtitle = stringResource(R.string.files_open_sub), onClick = onOpenFiles)
         }
 
         // What is in the Download folder now.
