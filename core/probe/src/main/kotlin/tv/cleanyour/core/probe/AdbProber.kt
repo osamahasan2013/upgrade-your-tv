@@ -210,7 +210,13 @@ class AdbProber(
     override suspend fun sendVideo(session: TvSession, sdk: Int, open: () -> java.io.InputStream, size: Long, asApp: Boolean, onProgress: (Long) -> Unit) {
         if (sdk >= ThemeProviderLines.MIN_SDK) {
             session.exec(ProbeScripts.MKDIR_TMP, ExecSpec(timeoutMs = 15_000, stdoutCap = 4096, retry = RetryClass.IDEMPOTENT_WRITE))
-            session.pushStream(open, size, ProbeScripts.videoStaged, onProgress)
+            try {
+                session.pushStream(open, size, ProbeScripts.videoStaged, onProgress)
+            } catch (e: Exception) {
+                // 1.10.4: a send cut off leaves nothing half-sent in the TV's temp folder.
+                withContext(NonCancellable) { runCatching { session.exec(ProbeScripts.VIDEO_REMOVE_STAGED, ExecSpec(timeoutMs = 15_000, stdoutCap = 4096, retry = RetryClass.NEVER)) } }
+                throw e
+            }
             val r = session.exec(ProbeScripts.VIDEO_FROM_STAGED, ExecSpec(timeoutMs = 120_000, stdoutCap = 4096, retry = RetryClass.NEVER))
             if (r.exit != 0) throw ProbeException(ProbeStage.LAUNCHER, "the home screen did not take the video (exit ${r.exit}); update the home screen first")
         } else {
@@ -225,6 +231,24 @@ class AdbProber(
     }
 
     override suspend fun openHome(session: TvSession) = restartHome(session, true)
+
+    override suspend fun videoBytes(session: TvSession): Long? {
+        val r = session.exec(ProbeScripts.VIDEO_SIZE, ExecSpec(timeoutMs = 60_000, stdoutCap = 4096, retry = RetryClass.IDEMPOTENT_READ))
+        val n = r.stdout.lines().mapNotNull { it.trim().toLongOrNull() }
+        return if (n.isEmpty()) null else n.sum()
+    }
+
+    override suspend fun videoSound(session: TvSession): Boolean {
+        val r = session.exec(ProbeScripts.VIDEO_SOUND_READ, ExecSpec(timeoutMs = 15_000, stdoutCap = 4096, retry = RetryClass.IDEMPOTENT_READ))
+        return (r.stdout.trim().toLongOrNull() ?: 0) > 0
+    }
+
+    override suspend fun setVideoSound(session: TvSession, on: Boolean, asApp: Boolean) {
+        val r = session.exec(if (on) ProbeScripts.VIDEO_SOUND_ON else ProbeScripts.VIDEO_SOUND_OFF,
+            ExecSpec(timeoutMs = 15_000, stdoutCap = 4096, retry = RetryClass.IDEMPOTENT_WRITE))
+        if (r.exit != 0) throw ProbeException(ProbeStage.LAUNCHER, "the home screen did not take the sound setting (exit ${r.exit})")
+        restartHome(session, asApp)
+    }
 
     private suspend fun restartHome(session: TvSession, asApp: Boolean) {
         session.exec(if (asApp) ProbeScripts.HOME_OPEN else ProbeScripts.HOME_RESTART, ExecSpec(timeoutMs = 30_000, stdoutCap = 4096, retry = RetryClass.NEVER))

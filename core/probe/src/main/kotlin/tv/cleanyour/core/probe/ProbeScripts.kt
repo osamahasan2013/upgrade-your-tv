@@ -84,7 +84,17 @@ object ProbeScripts {
     val videoInFolder = RemotePath(RemoteDir.OVERLAY, listOf(VIDEO_NAME))
     val VIDEO_PRESENT = ShellLine("(content read --uri $THEME_URI/$VIDEO_NAME 2>/dev/null || cat '${RemoteDir.OVERLAY.path}/$VIDEO_NAME' 2>/dev/null) | head -c 16 | wc -c")
     val VIDEO_FROM_STAGED = ShellLine("content write --uri $THEME_URI/$VIDEO_NAME < '${RemoteDir.TMP.path}/$VIDEO_NAME'; r=\$?; rm -f '${RemoteDir.TMP.path}/$VIDEO_NAME'; exit \$r")
-    val VIDEO_REMOVE = ShellLine("content delete --uri $THEME_URI/$VIDEO_NAME 2>/dev/null; rm -f '${RemoteDir.OVERLAY.path}/$VIDEO_NAME' 2>/dev/null; true")
+    // 1.10.4: also a copy left half-sent in the TV's temp folder (a send cut off), so nothing of the video stays.
+    val VIDEO_REMOVE = ShellLine("content delete --uri $THEME_URI/$VIDEO_NAME 2>/dev/null; rm -f '${RemoteDir.OVERLAY.path}/$VIDEO_NAME' '${RemoteDir.TMP.path}/$VIDEO_NAME' 2>/dev/null; true")
+    val VIDEO_REMOVE_STAGED = ShellLine("rm -f '${RemoteDir.TMP.path}/$VIDEO_NAME'")
+    // 1.10.4: how much of the TV's storage the video takes (its own folder, plus a half-sent copy if any).
+    val VIDEO_SIZE = ShellLine("(content read --uri $THEME_URI/$VIDEO_NAME 2>/dev/null || cat '${RemoteDir.OVERLAY.path}/$VIDEO_NAME' 2>/dev/null) | wc -c; " +
+        "cat '${RemoteDir.TMP.path}/$VIDEO_NAME' 2>/dev/null | wc -c")
+    // 1.10.4: the video with its sound (launcher 3.0-uytv19 reads "wallpaper-sound" beside it), or muted again.
+    const val VIDEO_SOUND_NAME = "wallpaper-sound"
+    val VIDEO_SOUND_READ = ShellLine("(content read --uri $THEME_URI/$VIDEO_SOUND_NAME 2>/dev/null || cat '${RemoteDir.OVERLAY.path}/$VIDEO_SOUND_NAME' 2>/dev/null) | wc -c")
+    val VIDEO_SOUND_ON = ShellLine("echo 1 | content write --uri $THEME_URI/$VIDEO_SOUND_NAME 2>/dev/null || echo 1 > '${RemoteDir.OVERLAY.path}/$VIDEO_SOUND_NAME'")
+    val VIDEO_SOUND_OFF = ShellLine("content delete --uri $THEME_URI/$VIDEO_SOUND_NAME 2>/dev/null; rm -f '${RemoteDir.OVERLAY.path}/$VIDEO_SOUND_NAME' 2>/dev/null; true")
     // The launcher reads its theme folder when it starts, as a look's RestartHome does it.
     // 1.9.6: a force-stop drops the launcher's accessibility services (the Home button helper) from the TV's list
     // and can turn accessibility off, so Home, the remote's buttons and "Open when the TV starts" stopped after
@@ -222,7 +232,8 @@ object ProbeScripts {
         "HOME_RESOLVED" to HOME_RESOLVED, "LAUNCHABLE" to LAUNCHABLE, "INPUTS" to INPUTS, "SETTINGS" to SETTINGS, "HOME_FOCUS" to HOME_FOCUS, "BOOT_ID" to BOOT_ID,
         "FREE_DATA" to FREE_DATA, "SCREENSHOT" to SCREENSHOT, "SCREENSHOT_CLEANUP" to SCREENSHOT_CLEANUP, "MKDIR_TMP" to MKDIR_TMP,
         "NOOP_INSTALL" to NOOP_INSTALL, "NOOP_UNINSTALL" to NOOP_UNINSTALL, "NOOP_CLEANUP" to NOOP_CLEANUP, "PS_ARGS" to PS_ARGS, "STORAGE" to STORAGE, "DOWNLOADS" to DOWNLOADS,
-        "VIDEO_PRESENT" to VIDEO_PRESENT, "VIDEO_FROM_STAGED" to VIDEO_FROM_STAGED, "VIDEO_REMOVE" to VIDEO_REMOVE, "HOME_RESTART" to HOME_RESTART, "HOME_OPEN" to HOME_OPEN,
+        "VIDEO_PRESENT" to VIDEO_PRESENT, "VIDEO_FROM_STAGED" to VIDEO_FROM_STAGED, "VIDEO_REMOVE" to VIDEO_REMOVE,
+        "VIDEO_SIZE" to VIDEO_SIZE, "VIDEO_REMOVE_STAGED" to VIDEO_REMOVE_STAGED, "VIDEO_SOUND_READ" to VIDEO_SOUND_READ, "VIDEO_SOUND_ON" to VIDEO_SOUND_ON, "VIDEO_SOUND_OFF" to VIDEO_SOUND_OFF, "HOME_RESTART" to HOME_RESTART, "HOME_OPEN" to HOME_OPEN,
         "HELPER_KEEP_GRANT" to HELPER_KEEP_GRANT, "HELPER_KEEP_OPEN" to HELPER_KEEP_OPEN,
         "HELPER_KEEP_REVIVE" to HELPER_KEEP_REVIVE, "HELPER_ON" to HELPER_ON, "HELPER_OFF" to HELPER_OFF, "TV_NOW" to TV_NOW,
         "WIFI_OWNERS" to WIFI_OWNERS,

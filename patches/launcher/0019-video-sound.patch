@@ -1,0 +1,39 @@
+diff --git a/launcher/app/build.gradle b/launcher/app/build.gradle
+index cb2bda34..d08a013f 100644
+--- a/launcher/app/build.gradle
++++ b/launcher/app/build.gradle
+@@ -12,8 +12,8 @@ android {
+         minSdk 26
+         targetSdk 34
+         // Upgrade Your TV: launcher 3.0 with the video background, dot type, sidebar and Continue card; above upstream's 9.
+-        versionCode 1018
+-        versionName '3.0-uytv18'
++        versionCode 1019
++        versionName '3.0-uytv19'
+     }
+ 
+     buildTypes {
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/VideoWallpaper.java b/launcher/app/src/main/java/com/gathin/tvhome/VideoWallpaper.java
+index 4651cbbf..155102fc 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/VideoWallpaper.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/VideoWallpaper.java
+@@ -22,6 +22,8 @@ import java.io.File;
+ final class VideoWallpaper implements TextureView.SurfaceTextureListener {
+     /** The file the phone app sends (ThemeFiles allows it); its presence turns the video background on. */
+     static final String FILE_NAME = "wallpaper.mp4";
++    /** Upgrade Your TV: present (any content) means the video plays with its sound. */
++    static final String SOUND_FLAG = "wallpaper-sound";
+     /** A bigger file is skipped: a background should be a short loop, and a TV's storage is small. */
+     static final long MAX_BYTES = 200L * 1024 * 1024;
+ 
+@@ -140,7 +142,9 @@ final class VideoWallpaper implements TextureView.SurfaceTextureListener {
+             mp.setDataSource(file.getPath());
+             mp.setSurface(surface);
+             mp.setLooping(true);
+-            mp.setVolume(0f, 0f);
++            // Upgrade Your TV (3.0-uytv19): with sound when the phone left "wallpaper-sound" beside the video.
++            float volume = new File(file.getParentFile(), SOUND_FLAG).isFile() ? 1f : 0f;
++            mp.setVolume(volume, volume);
+             mp.setOnVideoSizeChangedListener((p, w, h) -> {
+                 videoWidth = w;
+                 videoHeight = h;

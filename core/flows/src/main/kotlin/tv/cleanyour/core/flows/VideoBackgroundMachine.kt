@@ -29,6 +29,9 @@ sealed interface VideoNote {
     data object NotMp4 : VideoNote
     data object Unreadable : VideoNote
     data object NoTv : VideoNote
+    data class WontPlay(val why: String) : VideoNote   // 1.10.4: a profile the TV's decoder lacks (VideoCheck)
+    data object SoundOn : VideoNote
+    data object SoundOff : VideoNote
 }
 
 data class VideoBackgroundState(
@@ -41,14 +44,19 @@ data class VideoBackgroundState(
     val installing: Pair<Long, Long>? = null,   // the launcher going on as an app: sent, size
     val opening: Boolean = false,
     val note: VideoNote? = null,
+    val bytesOnTv: Long? = null,        // 1.10.4: what the video takes of the TV's storage
+    val sound: Boolean = false,         // 1.10.4: played with its sound
+    val checking: Boolean = false,
+    val switchingSound: Boolean = false,
 ) {
-    val busy: Boolean get() = loading || sending != null || removing || installing != null || opening
+    val busy: Boolean get() = loading || sending != null || removing || installing != null || opening || checking || switchingSound
 }
 
 sealed interface VideoBackgroundIntent {
     data object Refresh : VideoBackgroundIntent
     data class Picked(val ref: String) : VideoBackgroundIntent
     data object Remove : VideoBackgroundIntent
+    data class Sound(val on: Boolean) : VideoBackgroundIntent
     data object DismissNote : VideoBackgroundIntent
     data object SetUpAgain : VideoBackgroundIntent   // a TV with the old launcher: Setup replaces it
     data object InstallAsApp : VideoBackgroundIntent // the launcher as an app; the TV's own home screen stays
@@ -78,6 +86,7 @@ class VideoBackgroundMachine(
             VideoBackgroundIntent.Refresh -> if (!before.busy) scope.launch { load() }
             is VideoBackgroundIntent.Picked -> if (!before.busy && before.home.plays) scope.launch { sendVideo(event.ref, before.home == VideoHome.AS_APP) }
             VideoBackgroundIntent.Remove -> if (!before.busy && before.home.plays) scope.launch { remove(before.home == VideoHome.AS_APP) }
+            is VideoBackgroundIntent.Sound -> if (!before.busy && before.home.plays && event.on != before.sound) scope.launch { sound(event.on, before.home == VideoHome.AS_APP) }
             VideoBackgroundIntent.InstallAsApp -> if (!before.busy && (before.home == VideoHome.NOT_INSTALLED || before.home == VideoHome.OLD_LAUNCHER)) scope.launch { installAsApp() }
             VideoBackgroundIntent.OpenOnTv -> if (!before.busy && before.home.plays) scope.launch { openOnTv() }
             VideoBackgroundIntent.SetUpAgain -> effect(ManageEffect.Navigate("setup/${tvId.value}"))
@@ -102,8 +111,11 @@ class VideoBackgroundMachine(
             snap?.home?.resolved?.pkg != SwitchOffRule.OUR_LAUNCHER -> VideoHome.AS_APP
             else -> VideoHome.READY
         }
-        val present = if (s != null && home.plays) (d.prober as? VideoBackground)?.let { q -> attempt { q.videoPresent(s) }.getOrNull() } else null
-        send(Update { it.copy(loading = false, home = home, present = present) })
+        val q = d.prober as? VideoBackground
+        val present = if (s != null && home.plays && q != null) attempt { q.videoPresent(s) }.getOrNull() else null
+        val bytes = if (s != null && q != null && st != null) attempt { q.videoBytes(s) }.getOrNull() else null
+        val sound = if (s != null && home.plays && q != null) attempt { q.videoSound(s) }.getOrNull() == true else false
+        send(Update { it.copy(loading = false, home = home, present = present, bytesOnTv = bytes, sound = sound) })
     }
 
     private suspend fun sendVideo(ref: String, asApp: Boolean) {
@@ -111,6 +123,11 @@ class VideoBackgroundMachine(
         val f = files.describe(ref) ?: return note(VideoNote.Unreadable)
         if (!f.name.lowercase().endsWith(".mp4")) return note(VideoNote.NotMp4)
         if (f.size <= 0 || f.size > MAX_VIDEO_BYTES) return note(VideoNote.TooBig)
+        // 1.10.4: a profile the TV cannot decode is said here, before sending, instead of a still picture on the TV.
+        send(Update { it.copy(checking = true) })
+        val why = attempt { files.open(ref)?.let { VideoCheck.problem(it) } }.getOrNull()
+        send(Update { it.copy(checking = false) })
+        if (why != null) return note(VideoNote.WontPlay(why))
         d.gate.pass(tvId, tv.nickname) ?: return
         val s = session() ?: return note(VideoNote.NoTv)
         val q = d.prober as? VideoBackground ?: return note(VideoNote.Failed("this build cannot send videos"))
@@ -123,7 +140,7 @@ class VideoBackgroundMachine(
         }
         send(Update { it.copy(sending = null) })
         if (r.isFailure) return note(VideoNote.Failed(r.exceptionOrNull()?.message ?: "failed"))
-        send(Update { it.copy(present = true) })
+        send(Update { it.copy(present = true, bytesOnTv = f.size) })
         note(VideoNote.Sent)
     }
 
@@ -136,8 +153,21 @@ class VideoBackgroundMachine(
         val r = attempt { q.removeVideo(s, asApp) }
         send(Update { it.copy(removing = false) })
         if (r.isFailure) return note(VideoNote.Failed(r.exceptionOrNull()?.message ?: "failed"))
-        send(Update { it.copy(present = false) })
+        send(Update { it.copy(present = false, bytesOnTv = 0L) })
         note(VideoNote.Removed)
+    }
+
+    private suspend fun sound(on: Boolean, asApp: Boolean) {
+        val tv = d.tv(tvId) ?: return note(VideoNote.NoTv)
+        d.gate.pass(tvId, tv.nickname) ?: return
+        val s = session() ?: return note(VideoNote.NoTv)
+        val q = d.prober as? VideoBackground ?: return
+        send(Update { it.copy(switchingSound = true) })
+        val r = attempt { q.setVideoSound(s, on, asApp) }
+        send(Update { it.copy(switchingSound = false) })
+        if (r.isFailure) return note(VideoNote.Failed(r.exceptionOrNull()?.message ?: "failed"))
+        send(Update { it.copy(sound = on) })
+        note(if (on) VideoNote.SoundOn else VideoNote.SoundOff)
     }
 
     // The bundled launcher, checked against its pin, installed like any app from the phone. No package of the

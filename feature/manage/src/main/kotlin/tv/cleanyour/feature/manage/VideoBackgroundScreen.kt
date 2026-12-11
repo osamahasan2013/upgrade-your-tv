@@ -20,6 +20,8 @@ import tv.cleanyour.ui.design.component.CytIconButton
 import tv.cleanyour.ui.design.component.CytTopBar
 import tv.cleanyour.ui.design.component.Gap
 import tv.cleanyour.ui.design.component.Lead
+import tv.cleanyour.ui.design.component.ListGroup
+import tv.cleanyour.ui.design.component.SwitchRow
 import tv.cleanyour.ui.design.component.PrimaryButton
 import tv.cleanyour.ui.design.component.ProgressBar
 import tv.cleanyour.ui.design.component.ScreenScaffold
@@ -60,6 +62,9 @@ fun VideoBackgroundScreen(state: VideoBackgroundState, onIntent: (VideoBackgroun
                 VideoNote.NotMp4 -> stringResource(R.string.video_note_not_mp4) to BannerTone.WARNING
                 VideoNote.Unreadable -> stringResource(R.string.video_note_unreadable) to BannerTone.WARNING
                 VideoNote.NoTv -> stringResource(R.string.video_note_no_tv) to BannerTone.WARNING
+                is VideoNote.WontPlay -> msg(R.string.video_note_wont_play, "why" to n.why) to BannerTone.WARNING
+                VideoNote.SoundOn -> stringResource(R.string.video_note_sound_on) to BannerTone.SUCCESS
+                VideoNote.SoundOff -> stringResource(R.string.video_note_sound_off) to BannerTone.SUCCESS
             }
             Banner(text, tone, Modifier.padding(top = 16.dp), actionLabel = stringResource(R.string.storage_note_ok),
                 onAction = { onIntent(VideoBackgroundIntent.DismissNote) })
@@ -96,6 +101,14 @@ fun VideoBackgroundScreen(state: VideoBackgroundState, onIntent: (VideoBackgroun
             false -> R.string.video_ready_off
             null -> R.string.video_unknown
         }), Modifier.padding(top = 16.dp))
+        // 1.10.4: where it is kept and what it takes; one video at a time, a new one replaces it.
+        state.bytesOnTv?.let { b ->
+            Body(if (b > 0) msg(R.string.video_storage, "size" to bytes(b)) else stringResource(R.string.video_storage_none), Modifier.padding(top = 8.dp))
+        }
+        if (state.present == true) ListGroup(Modifier.padding(top = 16.dp)) {
+            SwitchRow(stringResource(R.string.video_sound), state.sound, { onIntent(VideoBackgroundIntent.Sound(it)) },
+                subtitle = stringResource(R.string.video_sound_sub), enabled = !state.busy)
+        }
         val sending = state.sending
         when {
             sending != null -> {
@@ -103,11 +116,13 @@ fun VideoBackgroundScreen(state: VideoBackgroundState, onIntent: (VideoBackgroun
                 ProgressBar(if (sending.second > 0) sending.first.toFloat() / sending.second else 0f, Modifier.fillMaxWidth().padding(top = 10.dp))
             }
             state.removing -> LiveLine(stringResource(R.string.video_removing))
+            state.checking -> LiveLine(stringResource(R.string.video_checking))
+            state.switchingSound -> LiveLine(stringResource(R.string.video_switching_sound))
             state.opening -> LiveLine(stringResource(R.string.video_opening))
             else -> {
                 PrimaryButton(stringResource(if (state.present == true) R.string.video_replace else R.string.video_choose), onPickVideo,
                     Modifier.padding(top = 16.dp), enabled = !state.busy)
-                if (state.present == true) SecondaryButton(stringResource(R.string.video_remove), { onIntent(VideoBackgroundIntent.Remove) },
+                if (state.present == true || (state.bytesOnTv ?: 0) > 0) SecondaryButton(stringResource(R.string.video_remove), { onIntent(VideoBackgroundIntent.Remove) },
                     Modifier.padding(top = 12.dp), enabled = !state.busy)
                 if (state.home == VideoHome.AS_APP) TertiaryButton(stringResource(R.string.video_open_on_tv), { onIntent(VideoBackgroundIntent.OpenOnTv) },
                     Modifier.padding(top = 12.dp), enabled = !state.busy)

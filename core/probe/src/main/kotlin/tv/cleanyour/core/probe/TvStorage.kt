@@ -31,6 +31,10 @@ interface VideoBackground {
     suspend fun sendVideo(session: TvSession, sdk: Int, open: () -> java.io.InputStream, size: Long, asApp: Boolean, onProgress: (Long) -> Unit)
     suspend fun removeVideo(session: TvSession, asApp: Boolean)
     suspend fun openHome(session: TvSession)
+    // 1.10.4: bytes the video takes on the TV (null: the TV did not say), and its sound on or off.
+    suspend fun videoBytes(session: TvSession): Long? = null
+    suspend fun videoSound(session: TvSession): Boolean = false
+    suspend fun setVideoSound(session: TvSession, on: Boolean, asApp: Boolean) {}
 }
 
 // The TV's screen, again and again (Manage's card while it is on screen). `frame` leaves its temp file on
