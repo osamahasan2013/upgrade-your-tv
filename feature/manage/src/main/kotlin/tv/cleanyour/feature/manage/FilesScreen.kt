@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package tv.cleanyour.feature.manage
 
 import android.text.format.Formatter
